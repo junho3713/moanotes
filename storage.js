@@ -1,5 +1,5 @@
 import { maxPhotoBytes, photoParts } from "./images.js?v=6";
-import { replaceCategory, renameCloudCategory } from "./categories.js?v=22";
+import { replaceCategory, renameCloudCategory } from "./categories.js?v=29";
 
 const demoKey = "moa.demo.notes.v1";
 const localPhoto = (image) => ({ thumbnail: image?.thumbnail ?? "", imageData: image?.data ?? "" });
@@ -66,8 +66,7 @@ export function localStore(onChange, onError) {
         : note));
     },
     async renameTag(from, to) {
-      write((items) => items.map((note) => note.tags.includes(from)
-        ? { ...note, tags: replaceCategory(note.tags, from, to) } : note));
+      write((items) => items.map((note) => ({ ...note, tags: replaceCategory(note.tags, from, to) })));
     },
     async importNotes(rows) { write((items) => [...items, ...rows.map((note) => ({ ...note, id: crypto.randomUUID() }))]); },
   };
@@ -165,7 +164,7 @@ export async function openCloud(config) {
         },
         remove: (id) => removeMany([id]),
         removeMany,
-        renameTag: (from, to) => renameCloudCategory(db, dbSdk, collection, from, to),
+        renameTag: (from, to, names) => renameCloudCategory(db, dbSdk, collection, from, to, names),
         async addTags(ids, tags, updatedAt) {
           const batch = dbSdk.writeBatch(db);
           for (const id of ids) {
@@ -186,3 +185,4 @@ export async function openCloud(config) {
     },
   };
 }
+

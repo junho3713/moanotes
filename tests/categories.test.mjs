@@ -85,6 +85,74 @@ test("cloud rename preserves concurrent tags and reports partial completion", as
   assert.deepEqual(failed.rows.get("0").tags, ["AI"]);
 });
 
+test("two-level categories count each parent note once and validate complete rename paths", () => {
+  const notes = [
+    { tags: ["AI", "AI / 코딩", "AI / 이미지"] },
+    { tags: ["AI / 이미지"] }, { tags: ["일정"] },
+  ];
+  const counts = new Map(categories.categoryCounts(notes, ["AI / 영상", "빈 분류"]));
+  assert.equal(counts.get("AI"), 2);
+  assert.equal(counts.get("AI / 코딩"), 1);
+  assert.equal(counts.get("AI / 영상"), 0);
+  assert.equal(counts.get("빈 분류"), 0);
+  assert.equal(categories.categoryMatches("AI / 이미지", "AI"), true);
+  assert.equal(categories.categoryMatches("AI 연구", "AI"), false);
+  assert.equal(categories.categoryMatches("AI / 코딩", "AI / 이미지"), false);
+  assert.equal(categories.makeCategoryName(" 코딩 ", "AI", []), "AI / 코딩");
+  assert.throws(() => categories.makeCategoryName("코딩", "AI", ["AI / 코딩"]), /같은 이름/);
+  assert.throws(() => categories.makeCategoryName("하위", "AI / 코딩", []), /소분류 안/);
+  assert.throws(() => categories.makeCategoryName("AI / 코딩 / 하위", null, []), /두 단계/);
+  assert.throws(() => categories.makeCategoryName("가".repeat(18), null, ["AI", "AI / 코딩"], "AI"), /20자/);
+  assert.deepEqual(categories.replaceCategory(["AI", "AI / 코딩", "일정", "AI 연구"], "AI", "개발"), ["개발", "개발 / 코딩", "일정", "AI 연구"]);
+  assert.deepEqual(categories.replaceCategory(["AI / 코딩", "AI / 이미지"], "AI / 코딩", "AI / 개발"), ["AI / 개발", "AI / 이미지"]);
+});
+
+test("empty categories, collapse, subtree rename and sibling ordering survive account reloads", () => {
+  const memory = new Map();
+  const prefs = categories.createCategoryPreferences({ getStorage: () => ({ getItem: (key) => memory.get(key), setItem: (key, value) => memory.set(key, value) }) });
+  prefs.use("alice");
+  prefs.add("AI / 이미지"); prefs.add("AI / 코딩"); prefs.toggleCollapsed("AI"); prefs.togglePin("AI / 코딩");
+  const entries = categories.categoryCounts([], [...prefs.names(), "일정"]);
+  assert.equal(prefs.move(entries, "AI / 이미지", "일정"), false);
+  assert.equal(prefs.move(entries, "AI / 이미지", "AI / 코딩"), false);
+  prefs.togglePin("AI / 코딩");
+  assert.equal(prefs.move(entries, "AI / 이미지", "AI / 코딩"), true);
+  prefs.rename("AI", "개발"); prefs.use("alice");
+  assert.deepEqual(prefs.names(), ["개발 / 이미지", "개발 / 코딩"]);
+  assert.equal(prefs.isCollapsed("개발"), true);
+  assert.equal(prefs.ordered(categories.categoryCounts([], prefs.names())).filter(([name]) => categories.categoryParent(name)).map(([name]) => name)[0], "개발 / 코딩");
+  prefs.use("bob"); assert.deepEqual(prefs.names(), []);
+  prefs.use("alice"); prefs.forget("개발"); assert.deepEqual(prefs.names(), []);
+});
+
+test("cloud parent rename queries every descendant and preserves concurrent unrelated tags", async () => {
+  const names = Array.from({ length: 32 }, (_, i) => "AI / 분류" + i);
+  const rows = new Map(names.map((name, i) => [String(i), { tags: [name, "일정"], body: "원문" }]));
+  rows.set("root", { tags: ["AI", names[0]], body: "원문" });
+  let queries = 0, writes = 0;
+  const sdk = {
+    where(field, operator, value) { return { operator, value }; }, query(collection, filter) { return filter; },
+    async getDocsFromServer({ operator, value }) {
+      queries++;
+      const tags = operator === "array-contains-any" ? value : [value];
+      assert.ok(tags.length <= 30);
+      return { docs: [...rows].filter(([, note]) => note.tags.some((tag) => tags.includes(tag))).map(([id]) => ({ id })) };
+    },
+    doc(collection, id) { return id; },
+    async runTransaction(db, action) {
+      rows.get("0").tags.push("동시 추가");
+      const updates = [];
+      const result = await action({ get: async (id) => ({ exists: () => true, data: () => rows.get(id) }), update(id, patch) { updates.push([id, patch]); } });
+      for (const [id, patch] of updates) { writes++; rows.set(id, { ...rows.get(id), ...patch }); }
+      return result;
+    },
+  };
+  assert.equal(await categories.renameCloudCategory({}, sdk, {}, "AI", "개발", names), 33);
+  assert.equal(queries, 2); assert.equal(writes, 33, "a note in parent and child is updated once");
+  assert.deepEqual(rows.get("0"), { tags: ["개발 / 분류0", "일정", "동시 추가"], body: "원문" });
+  assert.deepEqual(rows.get("root").tags, ["개발", "개발 / 분류0"]);
+});
+
 test("local rename and browser wiring", async () => {
   const memory = new Map();
   const storageSource = (await source("storage.js")).replace(/^import .*;\n/gm, "").replaceAll("export ", "");
@@ -175,7 +243,7 @@ test("category menu keyboard, pin and rename actions", async () => {
   const functions = app.slice(start, end);
   const factory = new Function("document", "window", "CSS", "byId", "node", "button", "icon",
     "categoryPreferences", "counts", "render", "openDialog", "save", "toast", "announce", "dialogFocus",
-    "validateCategoryName", "replaceCategory", "relatedNotes", "state", "folders", "navigationItem", "palette",
+    "makeCategoryName", "replaceCategory", "relatedNotes", "state", "folders", "navigationItem", "palette", "categoryParent", "categoryLabel", "categoryMatches", "chooseView",
     "let categoryMenuTag = null, categoryMenuAnchor = null, renameCategoryFrom = null, categoryRenameBusy = false, categoryDrag = null, categorySortMode = false;\n"
     + functions + "\nreturn { showCategoryMenu, closeCategoryMenu, renderNavigation, openCategoryOrder };");
   const node = (name, className, text) => Object.assign(new Element(), { className, textContent: text });
@@ -184,8 +252,9 @@ test("category menu keyboard, pin and rename actions", async () => {
     byId, node, button, () => new Element(), prefs, counts, () => { rendered++; api.renderNavigation(counts()); },
     (id) => { byId(id).open = true; }, async (action) => { await action(); return true; },
     (message) => messages.push(message), (message) => messages.push(message), new Map(),
-    categories.validateCategoryName, categories.replaceCategory, { notesChanged() {} }, state, [],
-    (id) => { const item = new Element(); item.dataset.focusKey = "rail-" + id; return item; }, () => "tag-0");
+    categories.makeCategoryName, categories.replaceCategory, { notesChanged() {} }, state, [],
+    (id) => { const item = new Element(); item.dataset.focusKey = "rail-" + id; return item; }, () => "tag-0",
+    categories.categoryParent, categories.categoryLabel, categories.categoryMatches, () => {});
   api.showCategoryMenu("AI", anchor);
   assert.equal(byId("category-menu").open, true);
   assert.equal(byId("category-pin").textContent, "고정");
@@ -255,3 +324,4 @@ test("category menu keyboard, pin and rename actions", async () => {
     assert.ok(html.includes('id="' + id + '"'), id);
   }
 });
+

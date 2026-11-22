@@ -327,6 +327,18 @@ dialog textarea { resize: vertical; max-height: 46dvh; }
 /* Category controls share the existing sidebar spacing and colors. */
 .topic-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: -6px 0 5px; }
 .topic-heading .rail-heading { margin-bottom: 0; }
+.topic-heading .category-add { margin-left: auto; }
+.category-add { width: 30px; height: 30px; }
+.category-add .icon { width: 17px; height: 17px; }
+.topic-expand, .topic-expand-space { flex: 0 0 18px; width: 18px; height: 32px; padding: 0; }
+.topic-expand .icon { width: 13px; height: 13px; transition: transform .15s; }
+.topic-expand[aria-expanded="true"] .icon { transform: rotate(90deg); }
+.topic-row.is-child { padding-left: 13px; }
+.topic-row.is-child .topic-dot { flex-basis: 5px; width: 5px; height: 5px; margin-inline: 3px; }
+.category-order-row.is-child { margin-left: 20px; }
+button.category-order-label { padding: 5px 0; border: 0; background: transparent; text-align: left; color: var(--ink); }
+#new-category-form label { display: block; margin-top: 16px; }
+#new-category-parent { display: block; width: 100%; min-height: 42px; margin-top: 7px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; }
 .category-sort { width: 30px; height: 30px; }
 .category-sort .icon { width: 17px; height: 17px; }
 .topic-row { display: flex; align-items: center; gap: 2px; height: 40px; min-width: 0; border-radius: 9px; }
@@ -353,7 +365,7 @@ dialog textarea { resize: vertical; max-height: 46dvh; }
 }
 @media (max-width: 740px) {
   .category-order-row { gap: 4px; }
-  .category-order-row button { width: 40px; height: 44px; flex-basis: 40px; }
+  .category-order-row button:not(.category-order-label) { width: 40px; height: 44px; flex-basis: 40px; }
 }
 
 /* Sort in place without leaving the category sidebar. */
@@ -363,6 +375,7 @@ dialog textarea { resize: vertical; max-height: 46dvh; }
 .topic-row.dragging { opacity: .45; }
 .topic-row.drag-over { box-shadow: inset 0 -2px var(--green); }
 .topic-row.is-sorting { display: flex; gap: 2px; padding: 0; border: 0; background: transparent; }
+.topic-row.is-child.is-sorting { padding-left: 13px; }
 .topic-grip { flex: 0 0 12px; width: 12px; height: 16px; color: var(--muted); cursor: grab; }
 .topic-row.is-sorting .rail-button { min-height: 40px; height: 40px; padding-inline: 3px; }
 .topic-row.is-sorting .topic-dot { margin-inline: 1px; }

@@ -1,9 +1,9 @@
 import { firebaseConfig } from "./firebase-config.js";
 import { createStructureEditor } from "./structure-editor.js?v=28";
 import { decodeStructure, structureText, structurePrefix } from "./structure-model.js?v=28";
-import { createCategoryPreferences, replaceCategory, validateCategoryName } from "./categories.js?v=22";
+import { createCategoryPreferences, replaceCategory, makeCategoryName, categoryParent, categoryLabel, categoryMatches, categoryCounts } from "./categories.js?v=29";
 import { createRelatedNotes } from "./related-notes.js?v=21";
-import { localStore, openCloud } from "./storage.js?v=22";
+import { localStore, openCloud } from "./storage.js?v=29";
 import { maxPhotoBytes, maxThumbnailBytes, photoParts, preparePhoto } from "./images.js?v=6";
 
 const byId = (id) => document.getElementById(id);
@@ -123,11 +123,7 @@ function palette(text) {
 }
 
 function counts() {
-  const tags = new Map();
-  for (const note of state.notes) {
-    for (const tag of note.tags) tags.set(tag, (tags.get(tag) || 0) + 1);
-  }
-  return [...tags].sort(([a], [b]) => collator.compare(a, b));
+  return categoryCounts(state.notes, categoryPreferences.names()).sort(([a], [b]) => collator.compare(a, b));
 }
 
 function showPanel(writing) {
@@ -151,6 +147,7 @@ function updateAIExploreView() {
 
 function chooseView(id) {
   state.view = id;
+  if (id.startsWith("tag:") && categoryParent(id.slice(4))) categoryPreferences.expand(categoryParent(id.slice(4)));
   state.selected.clear();
   showPanel(false);
   render();
@@ -175,16 +172,19 @@ function renderNavigation(tags) {
   }
   byId("folders").replaceChildren(...desktop);
   const topicItems = [];
-  const ordered = categoryPreferences.ordered(tags);
-  for (const [index, [tag, count]] of ordered.entries()) {
-    const row = node("div", "topic-row" + (categorySortMode ? " is-sorting" : ""));
+  const ordered = orderedCategoryEntries(tags);
+  for (const [tag, count] of ordered) {
+    const parent = categoryParent(tag);
+    const siblings = categorySiblings(tag, tags);
+    const index = siblings.findIndex(([name]) => name === tag);
+    const row = node("div", "topic-row" + (parent ? " is-child" : "") + (categorySortMode ? " is-sorting" : ""));
     row.dataset.category = tag;
     row.title = "드래그해 분류 순서 바꾸기";
     bindCategoryDrag(row, tag, "rail");
     row.addEventListener("keydown", (event) => {
       if (event.altKey && ["ArrowUp", "ArrowDown"].includes(event.key)) {
         event.preventDefault();
-        moveCategory(tag, ordered[index + (event.key === "ArrowUp" ? -1 : 1)]?.[0], "rail");
+        moveCategory(tag, siblings[index + (event.key === "ArrowUp" ? -1 : 1)]?.[0], "rail");
       } else if (event.key === "Escape" && categorySortMode) {
         event.preventDefault();
         setCategorySortMode(false);
@@ -192,7 +192,9 @@ function renderNavigation(tags) {
         byId("category-sort").focus();
       }
     });
-    const item = navigationItem("tag:" + tag, tag, count, node("span", "topic-dot " + palette(tag)), false);
+    const item = navigationItem("tag:" + tag, categoryLabel(tag), count, node("span", "topic-dot " + palette(parent || tag)), false);
+    item.title = tag;
+    item.setAttribute("aria-label", tag + " " + count);
     const chip = navigationItem("tag:" + tag, tag, count, undefined, true);
     if (categoryPreferences.isPinned(tag)) {
       const pin = icon("pin");
@@ -204,20 +206,41 @@ function renderNavigation(tags) {
       const grip = icon("grip");
       grip.classList.add("topic-grip");
       const actions = node("div", "topic-sort-actions");
-      const { up, down } = categoryMoveButtons(tag, ordered, index);
+      const { up, down } = categoryMoveButtons(tag, siblings, index);
       actions.append(up, down);
       row.append(grip, item, categoryMenuButton(tag), actions);
     } else {
+      const hasChildren = !parent && tags.some(([name]) => categoryParent(name) === tag);
+      if (hasChildren) {
+        const expanded = !categoryPreferences.isCollapsed(tag);
+        const toggle = button("icon-btn topic-expand", undefined, () => {
+          categoryPreferences.toggleCollapsed(tag); render();
+          byId("topics").querySelector("[data-focus-key='" + CSS.escape("category-expand-" + tag) + "']")?.focus();
+        });
+        toggle.append(icon("chevron"));
+        toggle.setAttribute("aria-label", tag + (expanded ? " 소분류 접기" : " 소분류 펼치기"));
+        toggle.setAttribute("aria-expanded", String(expanded));
+        toggle.dataset.focusKey = "category-expand-" + tag;
+        row.append(toggle);
+      } else row.append(node("span", "topic-expand-space"));
       row.append(item, categoryMenuButton(tag));
     }
-    topicItems.push(row);
+    if (!parent || !categoryPreferences.isCollapsed(parent) || categorySortMode) topicItems.push(row);
     mobile.push(chip);
   }
-  if (tags.length) mobile.push(button("mobile-chip", "분류 관리", openCategoryOrder));
+  mobile.push(button("mobile-chip", "분류 관리", openCategoryOrder));
   byId("topics").replaceChildren(...topicItems);
-  byId("topics").closest(".rail-topics").hidden = tags.length === 0;
+  byId("topics").closest(".rail-topics").hidden = false;
   byId("mobile-nav").replaceChildren(...mobile);
   if (byId("category-order-dialog").open) renderCategoryOrder();
+}
+
+function categorySiblings(tag, entries = counts()) {
+  return categoryPreferences.ordered(entries.filter(([name]) => categoryParent(name) === categoryParent(tag)));
+}
+function orderedCategoryEntries(entries = counts()) {
+  return categoryPreferences.ordered(entries.filter(([name]) => !categoryParent(name))).flatMap((entry) =>
+    [entry, ...categoryPreferences.ordered(entries.filter(([name]) => categoryParent(name) === entry[0]))]);
 }
 
 
@@ -249,6 +272,8 @@ function showCategoryMenu(tag, anchor) {
   categoryMenuAnchor = anchor;
   anchor.setAttribute("aria-expanded", "true");
   byId("category-pin").textContent = categoryPreferences.isPinned(tag) ? "고정 해제" : "고정";
+  byId("category-add-child").hidden = Boolean(categoryParent(tag));
+  byId("category-forget").hidden = counts().find(([name]) => name === tag)?.[1] !== 0;
   menu.showPopover();
   const rect = anchor.getBoundingClientRect();
   menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - menu.offsetWidth - 8)) + "px";
@@ -285,7 +310,7 @@ function setCategorySortMode(active) {
 }
 
 function categoryMoveButtons(tag, ordered, index) {
-  const sameGroup = (other) => other && categoryPreferences.isPinned(other[0]) === categoryPreferences.isPinned(tag);
+  const sameGroup = (other) => other && categoryParent(other[0]) === categoryParent(tag) && categoryPreferences.isPinned(other[0]) === categoryPreferences.isPinned(tag);
   const up = button("icon-btn category-move", undefined, () => moveCategory(tag, ordered[index - 1]?.[0], "up"));
   const down = button("icon-btn category-move", undefined, () => moveCategory(tag, ordered[index + 1]?.[0], "down"));
   up.append(icon("arrow-up"));
@@ -308,7 +333,7 @@ function bindCategoryDrag(row, tag, focusAction) {
     row.classList.add("dragging");
   });
   row.addEventListener("dragover", (event) => {
-    if (!categoryDrag || categoryDrag === tag || categoryPreferences.isPinned(categoryDrag) !== categoryPreferences.isPinned(tag)) return;
+    if (!categoryDrag || categoryDrag === tag || categoryParent(categoryDrag) !== categoryParent(tag) || categoryPreferences.isPinned(categoryDrag) !== categoryPreferences.isPinned(tag)) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
     row.classList.add("drag-over");
@@ -327,15 +352,17 @@ function bindCategoryDrag(row, tag, focusAction) {
 }
 
 function renderCategoryOrder() {
-  const ordered = categoryPreferences.ordered(counts());
-  byId("category-order-list").replaceChildren(...ordered.map(([tag, count], index) => {
-    const row = node("div", "category-order-row");
+  const ordered = orderedCategoryEntries();
+  byId("category-order-list").replaceChildren(...ordered.map(([tag, count]) => {
+    const siblings = categorySiblings(tag);
+    const index = siblings.findIndex(([name]) => name === tag);
+    const row = node("div", "category-order-row" + (categoryParent(tag) ? " is-child" : ""));
     row.draggable = true;
     row.dataset.category = tag;
     const handle = icon("grip");
     handle.classList.add("category-drag");
     row.append(handle);
-    const label = node("span", "category-order-label", tag);
+    const label = button("category-order-label", categoryLabel(tag), () => { byId("category-order-dialog").close(); chooseView("tag:" + tag); });
     label.title = tag;
     row.append(label, node("span", "category-order-count", String(count)));
     if (categoryPreferences.isPinned(tag)) {
@@ -343,7 +370,7 @@ function renderCategoryOrder() {
       pin.classList.add("topic-pin");
       row.append(pin);
     }
-    const { up, down } = categoryMoveButtons(tag, ordered, index);
+    const { up, down } = categoryMoveButtons(tag, siblings, index);
     row.append(up, down, categoryMenuButton(tag));
     bindCategoryDrag(row, tag, "up");
     return row;
@@ -354,6 +381,49 @@ function openCategoryOrder() {
   renderCategoryOrder();
   openDialog("category-order-dialog");
 }
+
+function openNewCategory(parent = "") {
+  closeCategoryMenu();
+  const select = byId("new-category-parent");
+  const roots = counts().filter(([name]) => !categoryParent(name));
+  const none = node("option", undefined, "없음 — 대분류로 만들기");
+  none.value = "";
+  select.replaceChildren(none, ...roots.map(([name]) => {
+    const option = node("option", undefined, name); option.value = name; return option;
+  }));
+  select.value = parent;
+  byId("new-category-name").value = "";
+  byId("new-category-title").textContent = parent ? "소분류 추가" : "분류 추가";
+  openDialog("new-category-dialog");
+  byId("new-category-name").focus();
+}
+byId("category-add").addEventListener("click", () => openNewCategory());
+byId("category-manager-add").addEventListener("click", () => openNewCategory());
+byId("category-add-child").addEventListener("click", () => {
+  if (categoryMenuTag) openNewCategory(categoryMenuTag);
+});
+byId("category-forget").addEventListener("click", () => {
+  const tag = categoryMenuTag;
+  if (!tag || counts().find(([name]) => name === tag)?.[1] !== 0) return;
+  closeCategoryMenu(); categoryPreferences.forget(tag); render();
+  toast("빈 분류를 삭제했어요.");
+});
+byId("new-category-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const parent = byId("new-category-parent").value;
+  const input = byId("new-category-name");
+  let name;
+  try {
+    const entries = counts();
+    if (parent && !entries.some(([tag]) => tag === parent && !categoryParent(tag))) throw new Error("대분류를 다시 선택해 주세요.");
+    name = makeCategoryName(input.value, parent, entries.map(([tag]) => tag));
+  } catch (error) { announce(error.message, byId("new-category-dialog")); input.focus(); return; }
+  categoryPreferences.add(name);
+  if (parent) categoryPreferences.expand(parent);
+  render(); byId("new-category-dialog").close();
+  if (!byId("category-order-dialog").open) chooseView("tag:" + name);
+  toast(parent ? "소분류를 만들었어요. 메모의 분류 편집에서 선택할 수 있어요." : "대분류를 만들었어요.");
+});
 
 byId("category-sort").addEventListener("click", () => {
   setCategorySortMode(!categorySortMode);
@@ -376,10 +446,10 @@ byId("category-rename").addEventListener("click", () => {
   if (!tag) return;
   closeCategoryMenu();
   renameCategoryFrom = tag;
-  byId("rename-category-copy").textContent = "‘" + tag + "’에 속한 메모들의 분류 이름도 함께 바뀝니다.";
+  byId("rename-category-copy").textContent = "‘" + tag + "’에 속한 메모와 하위 분류의 이름도 함께 바뀝니다.";
   const input = byId("rename-category-name");
   input.disabled = false;
-  input.value = tag;
+  input.value = categoryLabel(tag);
   openDialog("rename-category-dialog");
   if (anchor) dialogFocus.set(byId("rename-category-dialog"), anchor);
   input.focus();
@@ -392,7 +462,7 @@ byId("category-menu").addEventListener("keydown", (event) => {
     closeCategoryMenu(true);
   } else if (["ArrowDown", "ArrowUp"].includes(event.key)) {
     event.preventDefault();
-    const options = [...byId("category-menu").querySelectorAll("button")];
+    const options = [...byId("category-menu").querySelectorAll("button")].filter((item) => !item.hidden && !item.disabled);
     const index = options.indexOf(document.activeElement);
     options[(index + (event.key === "ArrowDown" ? 1 : options.length - 1)) % options.length].focus();
   }
@@ -412,25 +482,25 @@ byId("rename-category-form").addEventListener("submit", async (event) => {
   const input = byId("rename-category-name");
   const dialog = byId("rename-category-dialog");
   let name;
-  try { name = validateCategoryName(input.value, counts().map(([tag]) => tag), from); }
+  try { name = makeCategoryName(input.value, categoryParent(from), counts().map(([tag]) => tag), from); }
   catch (error) { announce(error.message, dialog); input.focus(); return; }
   if (name === from) { dialog.close(); return; }
-  if (!state.notes.some((note) => note.tags.includes(from))) {
+  if (!counts().some(([tag]) => tag === from)) {
     announce("이 분류가 이미 변경되었어요. 창을 닫고 다시 확인해 주세요.", dialog);
     return;
   }
   const store = state.store;
-  const wasCurrent = state.view === "tag:" + from;
+  const activeTag = state.view.startsWith("tag:") ? state.view.slice(4) : null;
   categoryRenameBusy = true;
   input.disabled = true;
-  const saved = await save(() => store.renameTag(from, name), event.currentTarget);
+  const saved = counts().find(([tag]) => tag === from)?.[1]
+    ? await save(() => store.renameTag(from, name, counts().map(([tag]) => tag)), event.currentTarget) : true;
   categoryRenameBusy = false;
   input.disabled = false;
   if (state.store !== store || !saved) return;
   categoryPreferences.rename(from, name);
-  state.notes = state.notes.map((note) => note.tags.includes(from)
-    ? { ...note, tags: replaceCategory(note.tags, from, name) } : note);
-  if (wasCurrent) state.view = "tag:" + name;
+  state.notes = state.notes.map((note) => ({ ...note, tags: replaceCategory(note.tags, from, name) }));
+  if (activeTag && categoryMatches(activeTag, from)) state.view = "tag:" + name + activeTag.slice(from.length);
   relatedNotes.notesChanged();
   render();
   dialog.close();
@@ -447,7 +517,7 @@ function recentCategories() {
   for (const note of [...state.notes].sort((a, b) => b.updatedAt - a.updatedAt)) {
     for (const category of note.tags) categories.add(category);
   }
-  return [...categories];
+  return [...new Set([...categories, ...counts().map(([name]) => name)])];
 }
 
 function renderClassificationMode() {
@@ -735,7 +805,7 @@ function changeQuickMode(multiple) {
 
 function visibleNotes() {
   const folder = folders.find(({ id }) => id === state.view);
-  const matchesView = folder ? folder.test : (note) => note.tags.includes(state.view.slice(4));
+  const matchesView = folder ? folder.test : (note) => note.tags.some((tag) => categoryMatches(tag, state.view.slice(4)));
   const terms = normalize(state.query).split(/\s+/u).filter(Boolean);
   const compare = noteSorts[state.sort];
   return state.notes.filter((note) => {

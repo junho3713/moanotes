@@ -8,8 +8,8 @@
   <meta name="description" content="모아에서 생각을 빠르게 기록하고, 주제로 모아보세요.">
   <title>모아 — 개인 메모장</title>
   <link rel="icon" href="./moa.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=28">
-  <script type="module" src="./app.js?v=28"></script>
+  <link rel="stylesheet" href="./style.css?v=29">
+  <script type="module" src="./app.js?v=29"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -33,6 +33,7 @@
     <symbol id="i-grip" viewBox="0 0 24 24"><path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke-width="3" stroke-linecap="round"/></symbol>
     <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5m-5 5 5-5 5 5"/></symbol>
     <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14m-5-5 5 5 5-5"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
   </svg>
 
   <aside class="rail" aria-label="메모 보관함">
@@ -53,6 +54,7 @@
       <div class="rail-topics">
         <div class="topic-heading">
           <p class="rail-heading">분류</p>
+          <button type="button" class="icon-btn category-add" id="category-add" aria-label="분류 추가" title="분류 추가"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
           <button type="button" class="icon-btn category-sort" id="category-sort" aria-label="분류 수동 정렬" aria-pressed="false" aria-controls="topics" title="수동 정렬"><svg class="icon" aria-hidden="true"><use href="#i-adjustments"/></svg></button>
         </div>
         <p id="category-inline-hint" class="visually-hidden" hidden>드래그하거나 위·아래로 이동하세요.</p>
@@ -276,18 +278,36 @@
   <div id="category-menu" class="category-menu" popover="auto" role="menu" aria-label="분류 작업">
     <button type="button" id="category-pin" role="menuitem">고정</button>
     <button type="button" id="category-rename" role="menuitem">이름 변경</button>
+    <button type="button" id="category-add-child" role="menuitem">소분류 추가</button>
+    <button type="button" id="category-forget" role="menuitem" hidden>빈 분류 삭제</button>
   </div>
+
+  <dialog id="new-category-dialog" aria-labelledby="new-category-title">
+    <form id="new-category-form">
+      <div class="dialog-head">
+        <h2 id="new-category-title">분류 추가</h2>
+        <button type="button" class="icon-btn" data-close aria-label="닫기"><svg class="icon"><use href="#i-close"/></svg></button>
+      </div>
+      <label for="new-category-parent">대분류</label>
+      <select id="new-category-parent"></select>
+      <label for="new-category-name">분류 이름</label>
+      <input type="text" id="new-category-name" maxlength="20" required autocomplete="off" placeholder="예: 코딩">
+      <p class="dialog-copy">대분류와 소분류, 두 단계로 정리할 수 있어요. 대분류 이름과 ‘ / ’를 포함해 20자까지 저장해요.</p>
+      <p class="category-local-hint">빈 분류는 이 브라우저에 저장돼요. 메모를 넣으면 분류 관계도 메모와 함께 동기화돼요.</p>
+      <div class="dialog-actions end"><button type="button" class="plain-btn" data-close>취소</button><button type="submit" class="primary">만들기</button></div>
+    </form>
+  </dialog>
 
   <dialog id="category-order-dialog" aria-labelledby="category-order-title" aria-describedby="category-order-hint">
     <div class="dialog-head">
-      <h2 id="category-order-title">분류 수동 정렬</h2>
+      <h2 id="category-order-title">분류 관리</h2>
       <button type="button" class="icon-btn" data-close aria-label="닫기"><svg class="icon"><use href="#i-close"/></svg></button>
     </div>
-    <p id="category-order-hint" class="dialog-copy">드래그하거나 위·아래 버튼으로 순서를 바꿔보세요. 고정한 분류는 위에 모여요.</p>
+    <p id="category-order-hint" class="dialog-copy">같은 대분류 안에서 드래그하거나 위·아래로 정렬해요. 이름을 누르면 메모를 보고, ⋯에서 소분류를 만들 수 있어요.</p>
     <p class="category-local-hint">순서와 고정은 계정별로 이 브라우저에 저장돼요.</p>
     <div id="category-order-list" class="category-order-list"></div>
     <p id="category-order-status" class="visually-hidden" role="status" aria-live="polite"></p>
-    <div class="dialog-actions end"><button type="button" class="primary" data-close>완료</button></div>
+    <div class="dialog-actions end"><button type="button" class="soft-btn" id="category-manager-add">분류 추가</button><button type="button" class="primary" data-close>완료</button></div>
   </dialog>
 
   <dialog id="rename-category-dialog" aria-labelledby="rename-category-title">
