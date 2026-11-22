@@ -226,7 +226,10 @@ function renderNavigation(tags) {
       row.append(item, categoryMenuButton(tag));
     }
     if (!parent || !categoryPreferences.isCollapsed(parent) || categorySortMode) topicItems.push(row);
-    mobile.push(chip);
+    if (!parent) {
+      chip.setAttribute("aria-pressed", String(state.view === "tag:" + tag || (state.view.startsWith("tag:") && categoryParent(state.view.slice(4)) === tag)));
+      mobile.push(chip);
+    }
   }
   mobile.push(button("mobile-chip", "분류 관리", openCategoryOrder));
   byId("topics").replaceChildren(...topicItems);
@@ -237,6 +240,37 @@ function renderNavigation(tags) {
 
 function categorySiblings(tag, entries = counts()) {
   return categoryPreferences.ordered(entries.filter(([name]) => categoryParent(name) === categoryParent(tag)));
+}
+
+function renderCategoryTabs(entries) {
+  const host = byId("category-tabs");
+  const active = state.view.startsWith("tag:") ? state.view.slice(4) : null;
+  const parent = active ? categoryParent(active) || active : null;
+  const children = parent ? categoryPreferences.ordered(entries.filter(([name]) => categoryParent(name) === parent)) : [];
+  const scrollLeft = host.dataset.parent === parent ? host.scrollLeft : 0;
+  host.hidden = !children.length;
+  host.dataset.parent = parent || "";
+  host.setAttribute("aria-label", parent ? parent + " 소분류" : "소분류");
+  if (!children.length) { host.replaceChildren(); return; }
+  const parentCount = entries.find(([name]) => name === parent)?.[1] ?? 0;
+  const options = [[parent, parentCount], ...children];
+  host.replaceChildren(...options.map(([name, count]) => {
+    const item = button("category-tab", undefined, () => chooseView("tag:" + name));
+    item.append(node("span", undefined, name === parent ? "전체" : categoryLabel(name)), node("span", "category-tab-count", String(count)));
+    item.setAttribute("aria-pressed", String(active === name));
+    item.setAttribute("aria-controls", "notes");
+    item.title = name === parent ? parent + " 전체 메모" : name;
+    item.dataset.focusKey = "category-tab-" + name;
+    return item;
+  }));
+  host.scrollLeft = scrollLeft;
+  // Bring a child selected from the sidebar into the horizontal strip without moving the page.
+  const selected = host.querySelector('[aria-pressed="true"]');
+  if (selected) {
+    const bounds = host.getBoundingClientRect(), tab = selected.getBoundingClientRect();
+    if (tab.left < bounds.left) host.scrollLeft -= bounds.left - tab.left;
+    else if (tab.right > bounds.right) host.scrollLeft += tab.right - bounds.right;
+  }
 }
 function orderedCategoryEntries(entries = counts()) {
   return categoryPreferences.ordered(entries.filter(([name]) => !categoryParent(name))).flatMap((entry) =>
@@ -919,15 +953,16 @@ function drawNote(note) {
 function render() {
   const focusKey = document.activeElement?.dataset.focusKey;
   const tags = counts();
+  let activeTag = state.view.startsWith("tag:") ? state.view.slice(4) : null;
+  if (activeTag && !tags.some(([tag]) => tag === activeTag)) { state.view = "all"; activeTag = null; }
   const activeFolder = folders.find(({ id }) => id === state.view);
-  const activeTag = state.view.startsWith("tag:") ? state.view.slice(4) : null;
-  if (activeTag && !tags.some(([tag]) => tag === activeTag)) state.view = "all";
   const visible = visibleNotes();
   const visibleIds = new Set(visible.map(({ id }) => id));
   state.selected = new Set([...state.selected].filter((id) => visibleIds.has(id)));
-  byId("list-title").textContent = activeFolder?.text || (state.view === "all" ? "모든 메모" : activeTag);
+  byId("list-title").textContent = activeFolder?.text || categoryParent(activeTag) || activeTag;
   byId("note-count").textContent = visible.length + "개";
   renderNavigation(tags);
+  renderCategoryTabs(tags);
   byId("notes").replaceChildren(...visible.map(drawNote));
   drawQuickCategories();
   byId("empty").hidden = visible.length > 0;
