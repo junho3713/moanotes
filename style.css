@@ -403,16 +403,18 @@ button.category-order-label { padding: 5px 0; border: 0; background: transparent
 .structure-format select { width: 58px; min-height: 36px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 7px; background: var(--sheet); color: var(--ink); font-size: 13px; }
 .structure-bold { width: 36px; min-height: 36px; padding: 4px; border: 1px solid var(--line); border-radius: 7px; background: var(--sheet); color: var(--ink); font-size: 16px; font-weight: 800; }
 .structure-bold[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: var(--sheet); }
-.structure-actions { margin-left: auto; }
+.structure-actions { margin-left: auto; flex-wrap: wrap; }
 .structure-toolbar .structure-actions button { flex: 0 0 auto; min-height: 36px; padding: 4px 9px; font-size: 12px; white-space: nowrap; }
 .structure-delete-toggle[aria-pressed="true"] { color: var(--error); }
-.structure-selection-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; color: var(--muted); font-size: 12px; }
-.structure-selection-bar button { min-height: 36px; padding: 4px 8px; font-size: 12px; }
-.is-delete-mode .structure-format, .is-delete-mode .structure-help, .is-delete-mode .structure-touch-help { display: none; }
+.structure-select-toggle[aria-pressed="true"] { background: var(--tint); color: var(--green-dark); }
+.structure-bold[aria-pressed="mixed"] { background: var(--tint); border-color: var(--green); }
+.structure-selection-bar { min-height: 18px; margin-bottom: 7px; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .structure-help, .structure-touch-help, .structure-status { color: var(--muted); font-size: 12px; }
 .structure-touch-help { display: none; margin-bottom: 8px; }
 .structure-scroll { max-height: min(65dvh, 680px); min-height: 390px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background-color: #f7f8f3; background-image: radial-gradient(#d7dfd1 .7px, transparent .7px); background-size: 18px 18px; overscroll-behavior: contain; }
 .structure-stage { position: relative; min-width: 100%; }
+.is-select-mode .structure-stage { touch-action: none; }
+.structure-marquee { position: absolute; z-index: 8; border: 1px solid #547752; background: rgb(84 119 82 / .13); pointer-events: none; }
 .structure-links { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
 .structure-links path { fill: none; stroke: #88988a; stroke-width: 1.6; stroke-linejoin: round; }
 .structure-links .structure-preview-link { stroke: #4e7850; stroke-dasharray: 5 4; }
@@ -430,10 +432,10 @@ button.category-order-label { padding: 5px 0; border: 0; background: transparent
 .structure-down { top: calc(100% - 20px); left: calc(50% - 21px); }
 .structure-down::after { width: 16px; height: 12px; clip-path: polygon(0 0, 100% 0, 50% 100%); }
 .structure-node:hover .structure-arrow, .structure-node:focus-within .structure-arrow, .structure-node.is-selected .structure-arrow { opacity: 1; pointer-events: auto; }
-.structure-delete-check { position: absolute; top: -8px; left: -8px; z-index: 4; width: 20px; height: 20px; margin: 0; accent-color: var(--green); cursor: pointer; }
-.is-delete-mode .structure-arrow { display: none; }
-.is-delete-mode .structure-text { cursor: pointer; }
-.is-delete-mode .structure-node { touch-action: auto; }
+.structure-selection-check { position: absolute; top: -8px; left: -8px; z-index: 4; width: 20px; height: 20px; margin: 0; accent-color: var(--green); cursor: pointer; }
+.is-select-mode .structure-arrow, .is-multi-selected .structure-arrow { display: none; }
+.is-select-mode .structure-text { cursor: pointer; }
+.is-select-mode .structure-node { touch-action: auto; }
 .structure-node.is-delete-selected { border-color: var(--error); box-shadow: 0 0 0 1px var(--error); background: #f6e9e5; }
 .structure-preview { pointer-events: none; background: rgb(224 235 218 / .7); border: 2px dashed #6b9265; }
 .structure-status { min-height: 18px; margin: 5px 0; }
@@ -449,6 +451,8 @@ dialog#editor.is-structure { width: min(1100px, calc(100% - 32px)); }
   .memo-type-switch { gap: 2px; padding: 3px; }
   .memo-type-switch button { min-height: 40px; padding: 6px 10px; font-size: 13px; }
   .structure-help { max-width: 100%; }
+  .structure-actions { flex-basis: 100%; margin-left: 0; gap: 3px; }
+  .structure-toolbar .structure-actions button { padding-inline: 7px; }
   .structure-scroll { min-height: 360px; max-height: 60dvh; }
   .structure-text, .structure-node .structure-input { font-size: var(--structure-font-size, 12px); }
   dialog#editor.is-structure { width: calc(100% - 16px); padding: 14px; }

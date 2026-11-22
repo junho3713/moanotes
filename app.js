@@ -1,5 +1,5 @@
 import { firebaseConfig } from "./firebase-config.js";
-import { createStructureEditor } from "./structure-editor.js?v=28";
+import { createStructureEditor } from "./structure-editor.js?v=31";
 import { decodeStructure, structureText, structurePrefix } from "./structure-model.js?v=28";
 import { createCategoryPreferences, replaceCategory, makeCategoryName, categoryParent, categoryLabel, categoryMatches, categoryCounts } from "./categories.js?v=29";
 import { createRelatedNotes } from "./related-notes.js?v=21";
