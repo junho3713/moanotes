@@ -38,6 +38,7 @@ export function createStructureEditor({ root, onChange = () => {}, onSubmit = ()
   let firstTouch = null;
   let ignoreClickUntil = 0;
   let disabled = false;
+  let readOnly = false;
   let deleteMode = false;
   let selectMode = false;
   const selection = new Set();
@@ -235,6 +236,14 @@ export function createStructureEditor({ root, onChange = () => {}, onSubmit = ()
       if (node.fontSize !== undefined) card.style.setProperty("--structure-font-size", node.fontSize + "px");
       card.style.setProperty("--structure-font-weight", node.bold ? "700" : "400");
       card.setAttribute("role", "group"); card.setAttribute("aria-label", (index + 1) + "번째 칸");
+      if (readOnly) {
+        const content = document.createElement("div");
+        content.className = "structure-view-text";
+        content.textContent = node.text;
+        if (node.text) content.tabIndex = 0;
+        card.append(content);
+        return card;
+      }
       const read = document.createElement("button");
       read.type = "button"; read.className = "structure-text";
       const label = document.createElement("span");
@@ -300,7 +309,7 @@ export function createStructureEditor({ root, onChange = () => {}, onSubmit = ()
       card.addEventListener("pointercancel", () => { gesture = null; preview(node.id, null); });
       return card;
     }));
-    syncSelection();
+    if (!readOnly) syncSelection();
     layout();
     syncControls();
   }
@@ -380,7 +389,7 @@ export function createStructureEditor({ root, onChange = () => {}, onSubmit = ()
     syncSelection();
   }
   stage.addEventListener("pointerdown", (event) => {
-    if (disabled || event.button !== 0 || event.target.closest(".structure-node") || (event.pointerType === "touch" && !selectMode)) return;
+    if (disabled || readOnly || event.button !== 0 || event.target.closest(".structure-node") || (event.pointerType === "touch" && !selectMode)) return;
     if (editing) finishEdit(editing);
     event.preventDefault();
     const point = boxPoint(event);
@@ -414,7 +423,7 @@ export function createStructureEditor({ root, onChange = () => {}, onSubmit = ()
     boxGesture = null; marquee.hidden = true; syncSelection();
   });
   scroll.addEventListener("keydown", (event) => {
-    if (event.target.tagName === "TEXTAREA") return;
+    if (readOnly || event.target.tagName === "TEXTAREA") return;
     if (event.key === "Delete" && selection.size) { event.preventDefault(); setDeleteMode(true); }
     if (event.key === "Escape") { event.preventDefault(); selectMode = false; deleteMode = false; selection.clear(); selected = null; render(); }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") { event.preventDefault(); selection.clear(); selectAll.click(); }
@@ -427,6 +436,12 @@ export function createStructureEditor({ root, onChange = () => {}, onSubmit = ()
     getDocument: () => structuredClone(documentValue),
     hasContent: () => structureHasContent(documentValue),
     refresh: () => layout(),
+    setReadOnly(value) {
+      if (value === readOnly) return;
+      readOnly = value;
+      root.classList.toggle("is-read-only", value);
+      render();
+    },
     setDisabled(value) { disabled = value; root.inert = value; if (value && editing) finishEdit(editing); syncControls(); },
     load(value) {
       const parsed = typeof value === "string" ? decodeStructure(value) : decodeStructure(encodeStructure(value));

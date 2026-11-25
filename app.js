@@ -1,5 +1,5 @@
 import { firebaseConfig } from "./firebase-config.js";
-import { createStructureEditor } from "./structure-editor.js?v=31";
+import { createStructureEditor } from "./structure-editor.js?v=32";
 import { decodeStructure, structureText, structurePrefix } from "./structure-model.js?v=28";
 import { createCategoryPreferences, replaceCategory, makeCategoryName, categoryParent, categoryLabel, categoryMatches, categoryCounts } from "./categories.js?v=29";
 import { createRelatedNotes } from "./related-notes.js?v=21";
@@ -26,7 +26,7 @@ try {
 const state = {
   notes: [], view: "all", query: "", sort: "newest",
   selecting: false, selected: new Set(), store: null,
-  editingId: null, tagIds: [], draftTags: new Set(),
+  tagIds: [], draftTags: new Set(),
   recentCapture: null,
 };
 const folders = [
@@ -51,6 +51,9 @@ const dialogFocus = new WeakMap();
 let capturePending = false;
 let captureMode = "text";
 let editingStructure = false;
+let openedNote = null;
+let editingNote = false;
+let editorBusy = false;
 let batchDeleteIds = [];
 let photoViewerRequest = 0;
 let backupRequest = 0;
@@ -1019,7 +1022,7 @@ function announce(message, dialog) {
   if (!feedback) {
     feedback = node("p", "dialog-feedback");
     feedback.setAttribute("role", "alert");
-    dialog.append(feedback);
+    (dialog.querySelector("#editor-feedback") || dialog).append(feedback);
   }
   feedback.textContent = message;
 }
@@ -1135,7 +1138,7 @@ async function showPhoto(attachment) {
 
 const capturePhoto = createPhotoField("capture-photo", () => updateCaptureButton());
 const editPhoto = createPhotoField("edit-photo", (pending) => {
-  byId("editor-form").querySelector("button[type='submit']").disabled = pending;
+  byId("save-edit").disabled = !editingNote || editorBusy || pending;
 });
 
 const captureStructure = createStructureEditor({
@@ -1149,7 +1152,7 @@ const editStructure = createStructureEditor({
     if (editingStructure) { byId("edit-body").value = editStructure.getBody(); updateEditorLinks(); }
   },
   onSubmit: () => {
-    if (!byId("editor-form").querySelector("button[type='submit']").disabled) byId("editor-form").requestSubmit();
+    if (editingNote && !byId("save-edit").disabled) byId("editor-form").requestSubmit();
   },
 });
 
@@ -1176,23 +1179,43 @@ function updateEditorLinks() {
   destinations.hidden = links.length === 0;
 }
 
-function showEditor(note) {
-  state.editingId = note.id;
+function loadEditorNote(note) {
+  openedNote = note;
   byId("edit-title").value = note.title ?? "";
   byId("edit-body").value = note.body;
   const structure = decodeStructure(note.body);
+  byId("read-body").textContent = structure ? "" : note.body;
   editingStructure = Boolean(structure);
   byId("editor").classList.toggle("is-structure", editingStructure);
-  byId("edit-body").hidden = editingStructure;
-  byId("edit-body-label").hidden = editingStructure;
   byId("edit-structure").hidden = !editingStructure;
   if (structure) editStructure.load(structure);
   updateEditorLinks();
   editPhoto.reset(photoParts(note.thumbnail, maxThumbnailBytes) ? { id: note.id, thumbnail: note.thumbnail } : null);
+}
+
+function setEditorMode(editing) {
+  editingNote = editing;
+  const dialog = byId("editor");
+  dialog.classList.toggle("is-editing", editing);
+  byId("editor-title").textContent = editing ? "메모 편집" : openedNote?.title || "메모 보기";
+  byId("edit-title").labels[0].hidden = byId("edit-title").hidden = !editing;
+  byId("edit-body").hidden = byId("edit-body-label").hidden = !editing || editingStructure;
+  byId("read-body").hidden = editing || editingStructure || !openedNote?.body;
+  byId("edit-note").hidden = byId("delete-note").hidden = editing;
+  byId("save-edit").hidden = byId("cancel-edit").hidden = !editing;
+  byId("save-edit").disabled = !editing || editorBusy || editPhoto.pending;
   byId("delete-confirm").hidden = true;
+  dialog.querySelector(".dialog-feedback")?.remove();
+  editStructure.setReadOnly(!editing);
+  byId("editor-content").scrollTop = 0;
+}
+
+function showEditor(note) {
+  if (editorBusy) return;
+  loadEditorNote(note);
+  setEditorMode(false);
   openDialog("editor");
   if (editingStructure) editStructure.refresh();
-  else byId("edit-body").focus();
 }
 
 function showTags(ids) {
@@ -1390,7 +1413,7 @@ document.addEventListener("paste", (event) => {
     .find((item) => item.kind === "file" && item.type.startsWith("image/"))?.getAsFile();
   if (!file) return;
   const dialog = [...document.querySelectorAll("dialog[open]")];
-  const photo = !dialog.length ? capturePhoto : dialog.length === 1 && dialog[0].id === "editor" ? editPhoto : null;
+  const photo = !dialog.length ? capturePhoto : dialog.length === 1 && dialog[0].id === "editor" && editingNote && !editorBusy ? editPhoto : null;
   if (!photo) return;
   event.preventDefault();
   if (photo === capturePhoto) showPanel(true);
@@ -1603,22 +1626,49 @@ byId("tag-form").addEventListener("submit", async (event) => {
   }
 });
 for (const id of ["edit-title", "edit-body"]) byId(id).addEventListener("input", updateEditorLinks);
+byId("edit-note").addEventListener("click", () => {
+  if (!openedNote || editorBusy) return;
+  const latest = state.notes.find(({ id }) => id === openedNote.id);
+  if (latest && latest.updatedAt >= openedNote.updatedAt) loadEditorNote(latest);
+  setEditorMode(true);
+  const field = editingStructure ? byId("edit-title") : byId("edit-body");
+  field.setSelectionRange(0, 0);
+  field.focus({ preventScroll: true });
+});
+byId("cancel-edit").addEventListener("click", () => {
+  if (!openedNote || editorBusy) return;
+  loadEditorNote(openedNote);
+  setEditorMode(false);
+  byId("edit-note").focus({ preventScroll: true });
+});
+byId("editor").addEventListener("cancel", (event) => {
+  if (editorBusy) event.preventDefault();
+});
 byId("editor-form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (!openedNote || !editingNote || editorBusy || byId("save-edit").disabled) return;
   const title = byId("edit-title").value.trim();
   const body = editingStructure ? editStructure.getBody() : byId("edit-body").value.trim();
-  if (editPhoto.pending || event.currentTarget.querySelector("button[type='submit']").disabled) return;
   if (!body && !editPhoto.attachment) {
     announce("내용을 적거나 사진을 추가해 주세요.", byId("editor"));
     return;
   }
-  editStructure.setDisabled(true);
-  const saved = await save(() => state.store.update(state.editingId, { title, body, updatedAt: Date.now() }, editPhoto.change), event.currentTarget);
-  editStructure.setDisabled(false);
-  if (saved) {
-    byId("editor").close();
-    toast("메모를 수정했어요.");
-  }
+  const note = openedNote;
+  const store = state.store;
+  const attachment = editPhoto.change;
+  const patch = { title, body, updatedAt: Date.now() };
+  editorBusy = true;
+  byId("editor-content").inert = true;
+  const saved = await save(() => store.update(note.id, patch, attachment), event.currentTarget);
+  editorBusy = false;
+  byId("editor-content").inert = false;
+  if (openedNote !== note || state.store !== store) return;
+  if (!saved) { byId("save-edit").focus({ preventScroll: true }); return; }
+  const thumbnail = attachment === undefined ? note.thumbnail : attachment?.thumbnail ?? "";
+  loadEditorNote({ ...note, ...patch, thumbnail });
+  setEditorMode(false);
+  byId("edit-note").focus({ preventScroll: true });
+  toast("메모를 수정했어요.");
 });
 byId("delete-note").addEventListener("click", () => {
   byId("delete-confirm").hidden = false;
@@ -1629,7 +1679,13 @@ byId("cancel-delete").addEventListener("click", () => {
   byId("delete-note").focus();
 });
 byId("confirm-delete").addEventListener("click", async () => {
-  if (await save(() => state.store.remove(state.editingId), byId("editor-form"))) {
+  if (!openedNote || editingNote || editorBusy) return;
+  const note = openedNote;
+  const store = state.store;
+  editorBusy = true;
+  const removed = await save(() => store.remove(note.id), byId("editor-form"));
+  editorBusy = false;
+  if (removed && openedNote === note && state.store === store) {
     byId("editor").close();
     toast("메모를 삭제했어요.");
   }
@@ -1657,6 +1713,8 @@ byId("photo-viewer").addEventListener("close", () => {
   byId("photo-viewer-image").removeAttribute("src");
 });
 byId("editor").addEventListener("close", () => {
+  openedNote = null;
+  editingNote = false;
   editPhoto.reset();
   editingStructure = false;
   editStructure.reset();

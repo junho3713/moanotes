@@ -8,8 +8,8 @@
   <meta name="description" content="모아에서 생각을 빠르게 기록하고, 주제로 모아보세요.">
   <title>모아 — 개인 메모장</title>
   <link rel="icon" href="./moa.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=31">
-  <script type="module" src="./app.js?v=31"></script>
+  <link rel="stylesheet" href="./style.css?v=32">
+  <script type="module" src="./app.js?v=32"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -207,32 +207,42 @@
   <dialog id="editor" aria-labelledby="editor-title">
     <form id="editor-form">
       <div class="dialog-head">
-        <h2 id="editor-title">메모 편집</h2>
-        <button type="button" class="icon-btn" data-close aria-label="닫기"><svg class="icon"><use href="#i-close"/></svg></button>
+        <h2 id="editor-title">메모 보기</h2>
+        <button type="button" class="icon-btn" data-close autofocus aria-label="닫기"><svg class="icon"><use href="#i-close"/></svg></button>
       </div>
-      <label for="edit-title">제목 <span class="field-optional">선택</span></label>
-      <input type="text" id="edit-title" class="edit-title" maxlength="120" placeholder="메모 제목">
-      <label for="edit-body" id="edit-body-label">내용</label>
-      <textarea id="edit-body" rows="6" maxlength="20000"></textarea>
-      <div id="edit-structure" class="structure-editor" hidden></div>
-      <div class="memo-links" id="edit-links" role="group" aria-label="메모에 있는 링크" hidden></div>
-      <div class="photo-field" id="edit-photo">
-        <input type="file" accept="image/*" data-photo-file hidden>
-        <div class="photo-controls">
-          <button type="button" class="photo-add" data-photo-add><svg class="icon" aria-hidden="true"><use href="#i-photo"/></svg><span>사진 추가</span></button>
-          <span class="photo-status" data-photo-status role="status"></span>
+      <div class="editor-content" id="editor-content" tabindex="0" aria-label="메모 본문">
+        <label for="edit-title" hidden>제목 <span class="field-optional">선택</span></label>
+        <input type="text" id="edit-title" class="edit-title" maxlength="120" placeholder="메모 제목" hidden>
+        <label for="edit-body" id="edit-body-label" hidden>내용</label>
+        <textarea id="edit-body" rows="16" maxlength="20000" hidden></textarea>
+        <div id="read-body" class="read-body" hidden></div>
+        <div id="edit-structure" class="structure-editor" hidden></div>
+        <div class="memo-links" id="edit-links" role="group" aria-label="메모에 있는 링크" hidden></div>
+        <div class="photo-field" id="edit-photo">
+          <input type="file" accept="image/*" data-photo-file hidden>
+          <div class="photo-controls">
+            <button type="button" class="photo-add" data-photo-add><svg class="icon" aria-hidden="true"><use href="#i-photo"/></svg><span>사진 추가</span></button>
+            <span class="photo-status" data-photo-status role="status"></span>
+          </div>
+          <div class="photo-preview" data-photo-preview hidden>
+            <button type="button" class="photo-thumb" data-photo-view aria-label="첨부한 사진 크게 보기"><img alt=""></button>
+            <button type="button" class="plain-btn" data-photo-remove>첨부 해제</button>
+          </div>
         </div>
-        <div class="photo-preview" data-photo-preview hidden>
-          <button type="button" class="photo-thumb" data-photo-view aria-label="첨부한 사진 크게 보기"><img alt=""></button>
-          <button type="button" class="plain-btn" data-photo-remove>첨부 해제</button>
+      </div>
+      <div class="editor-footer">
+        <div id="editor-feedback"></div>
+        <div class="dialog-actions">
+          <button type="button" id="delete-note" class="danger"><svg class="icon"><use href="#i-trash"/></svg>삭제</button>
+          <div class="editor-actions">
+            <button type="button" id="edit-note" class="primary">수정</button>
+            <button type="button" id="cancel-edit" class="plain-btn" hidden>취소</button>
+            <button type="submit" id="save-edit" class="primary" hidden disabled>저장</button>
+          </div>
         </div>
-      </div>
-      <div class="dialog-actions">
-        <button type="button" id="delete-note" class="danger"><svg class="icon"><use href="#i-trash"/></svg>삭제</button>
-        <button type="submit" class="primary">저장</button>
-      </div>
-      <div id="delete-confirm" class="delete-confirm" hidden>
-        <p>이 메모를 삭제할까요?</p><button type="button" id="cancel-delete" class="plain-btn">취소</button><button type="button" id="confirm-delete" class="danger">메모 삭제</button>
+        <div id="delete-confirm" class="delete-confirm" hidden>
+          <p>이 메모를 삭제할까요?</p><button type="button" id="cancel-delete" class="plain-btn">취소</button><button type="button" id="confirm-delete" class="danger">메모 삭제</button>
+        </div>
       </div>
     </form>
   </dialog>
